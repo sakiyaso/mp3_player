@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -152,7 +152,35 @@ function createWindow() {
   }
 }
 
+function buildAppMenu() {
+  const isMac = process.platform === 'darwin';
+  const openSettings = (tab) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('open-settings', tab);
+    }
+  };
+
+  const template = [
+    ...(isMac ? [{ role: 'appMenu' }] : []),
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    {
+      label: 'Settings',
+      submenu: [
+        { label: 'Open settings', click: () => openSettings('appearance') },
+        { label: 'Check for updates', click: () => openSettings('updates') },
+      ],
+    },
+    { role: 'help' },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 app.whenReady().then(() => {
+  buildAppMenu();
   createWindow();
 
   app.on('activate', () => {
@@ -249,6 +277,62 @@ ipcMain.handle('list-subdirectories', async (_event, dirPath) => {
     return { ...fallback, error: result.error, requestedPath: targetPath };
   }
   return result;
+});
+
+const RELEASES_API_URL = 'https://api.github.com/repos/sakiyaso/mp3_player/releases/latest';
+
+// Returns a positive number when a is newer than b, negative when older, 0 when equal.
+function compareVersions(a, b) {
+  const partsA = String(a).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const partsB = String(b).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const length = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (partsA[i] || 0) - (partsB[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+ipcMain.handle('get-app-version', () => app.getVersion());
+
+ipcMain.handle('check-for-updates', async () => {
+  const currentVersion = app.getVersion();
+  try {
+    const response = await fetch(RELEASES_API_URL, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'mp3-player',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 404) {
+      return { currentVersion, error: 'No published releases found on GitHub' };
+    }
+    if (!response.ok) {
+      return { currentVersion, error: `GitHub responded with status ${response.status}` };
+    }
+    const data = await response.json();
+    const latestVersion = String(data.tag_name || '').replace(/^v/, '');
+    if (!latestVersion) {
+      return { currentVersion, error: 'The latest release has no version tag' };
+    }
+    return {
+      currentVersion,
+      latestVersion,
+      updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
+      url: typeof data.html_url === 'string' ? data.html_url : null,
+      error: null,
+    };
+  } catch (err) {
+    return { currentVersion, error: err.message || 'Could not reach GitHub' };
+  }
+});
+
+ipcMain.handle('open-external', (_event, url) => {
+  if (typeof url === 'string' && url.startsWith('https://')) {
+    return shell.openExternal(url);
+  }
+  return undefined;
 });
 
 ipcMain.handle('get-last-download-dir', async () => {

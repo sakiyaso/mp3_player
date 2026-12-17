@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppDataPath: () => ipcRenderer.invoke('get-app-data-path'),
   listSubdirectories: (dirPath) => ipcRenderer.invoke('list-subdirectories', dirPath),
   getLastDownloadDir: () => ipcRenderer.invoke('get-last-download-dir'),
+  onOpenSettings: (callback) => {
+    ipcRenderer.on('open-settings', (_event, tab) => callback(tab));
+  },
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
   setLastDownloadDir: (dirPath) => ipcRenderer.invoke('set-last-download-dir', dirPath),
 
   onDownloadProgress: (callback) => {

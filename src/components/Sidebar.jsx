@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 
 function buildDirTree(tracks) {
   const dirCounts = {};
@@ -39,8 +39,12 @@ function getTotalCount(node) {
   return total;
 }
 
-function DirTreeNode({ node, activeDirPath, onSelectDirPath, depth = 0 }) {
+function DirTreeNode({ node, activeDirPath, onSelectDirPath, depth = 0, collapseSignal = 0 }) {
   const [expanded, setExpanded] = useState(depth < 1);
+
+  useEffect(() => {
+    if (collapseSignal > 0) setExpanded(false);
+  }, [collapseSignal]);
   const children = Object.values(node.children).sort((a, b) => a.name.localeCompare(b.name));
   const hasChildren = children.length > 0;
   const isActive = activeDirPath === node.path;
@@ -90,6 +94,7 @@ function DirTreeNode({ node, activeDirPath, onSelectDirPath, depth = 0 }) {
               activeDirPath={activeDirPath}
               onSelectDirPath={onSelectDirPath}
               depth={depth + 1}
+              collapseSignal={collapseSignal}
             />
           ))}
         </div>
@@ -121,6 +126,7 @@ export default function Sidebar({
   const [dragOver, setDragOver] = useState(null);
   const [dirSectionExpanded, setDirSectionExpanded] = useState(true);
   const [playlistSectionExpanded, setPlaylistSectionExpanded] = useState(true);
+  const [collapseSignal, setCollapseSignal] = useState(0);
 
   const dirTree = useMemo(() => buildDirTree(tracks || []), [tracks]);
   const topLevelDirs = useMemo(
@@ -244,6 +250,16 @@ export default function Sidebar({
 
             {dirSectionExpanded && (
               <div>
+                <div className="flex justify-end px-4 pb-1">
+                  <button
+                    onClick={() => setCollapseSignal((n) => n + 1)}
+                    className="text-xs text-gray-500 hover:text-gray-200 transition-colors"
+                    title="Collapse all folders"
+                    aria-label="Collapse all folders"
+                  >
+                    Close all
+                  </button>
+                </div>
                 {dirTree.trackCount > 0 && (
                   <button
                     onClick={() => onSelectDirPath('.')}
@@ -268,6 +284,7 @@ export default function Sidebar({
                     activeDirPath={activeDirPath}
                     onSelectDirPath={onSelectDirPath}
                     depth={0}
+                    collapseSignal={collapseSignal}
                   />
                 ))}
               </div>

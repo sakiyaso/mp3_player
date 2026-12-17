@@ -6,6 +6,8 @@ import NowPlaying from './components/NowPlaying';
 import Downloader from './components/Downloader';
 import FolderManager from './components/FolderManager';
 import DownloadToast from './components/DownloadToast';
+import SettingsModal from './components/SettingsModal';
+import { loadSettings, saveSettings, applySettings } from './utils/settings';
 import useAudioPlayer from './hooks/useAudioPlayer';
 import useLibrary from './hooks/useLibrary';
 
@@ -16,6 +18,8 @@ export default function App() {
   const [showDownloader, setShowDownloader] = useState(false);
   const [showFolderManager, setShowFolderManager] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [settings, setSettings] = useState(loadSettings);
+  const [settingsTab, setSettingsTab] = useState(null);
   const searchRef = useRef(null);
 
   const tracks = lib.getFilteredTracks();
@@ -77,6 +81,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [player.togglePlay, player.next, player.prev]);
 
+  useEffect(() => {
+    applySettings(settings);
+    saveSettings(settings);
+  }, [settings]);
+
+  const handleSettingsChange = useCallback((patch) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // The startup volume applies once, when the app launches.
+  useEffect(() => {
+    player.setVolume(settings.startupVolume / 100);
+  }, []);
+
+  useEffect(() => {
+    window.electronAPI?.onOpenSettings?.((tab) => setSettingsTab(tab));
+  }, []);
+
   // Responsive sidebar
   useEffect(() => {
     const handleResize = () => {
@@ -119,6 +141,9 @@ export default function App() {
             searchRef={searchRef}
             activeFolder={lib.activeFolder}
             folderName={activeFolderName}
+            allTracks={lib.library.tracks}
+            activeDirPath={lib.activeDirPath}
+            onSelectDirPath={lib.setActiveDirPath}
           />
         </main>
       </div>
@@ -159,6 +184,15 @@ export default function App() {
       )}
 
       <DownloadToast />
+
+      {settingsTab !== null && (
+        <SettingsModal
+          initialTab={settingsTab}
+          settings={settings}
+          onChange={handleSettingsChange}
+          onClose={() => setSettingsTab(null)}
+        />
+      )}
 
       {showFolderManager && (
         <FolderManager

@@ -14,6 +14,9 @@ export default function Library({
   searchRef,
   activeFolder,
   folderName,
+  allTracks,
+  activeDirPath,
+  onSelectDirPath,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -27,6 +30,31 @@ export default function Library({
         (t.album && t.album.toLowerCase().includes(q))
     );
   }, [tracks, searchQuery]);
+
+  const subfolders = useMemo(() => {
+    if (activeDirPath === null || activeDirPath === undefined) return [];
+    const source = allTracks || [];
+    const prefix = activeDirPath !== '.' ? activeDirPath + '/' : '';
+    const counts = new Map();
+    for (const t of source) {
+      const rel = t.relativeDir || '.';
+      if (rel === '.' || !rel.startsWith(prefix)) continue;
+      const name = rel.slice(prefix.length).split('/')[0];
+      if (!name) continue;
+      const path = prefix + name;
+      counts.set(path, (counts.get(path) || 0) + 1);
+    }
+    return Array.from(counts, ([path, count]) => ({
+      path,
+      name: path.split('/').pop(),
+      count,
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [allTracks, activeDirPath]);
+
+  const canGoUp = activeDirPath !== null && activeDirPath !== undefined && activeDirPath !== '.';
+  const parentPath = canGoUp
+    ? (activeDirPath.includes('/') ? activeDirPath.slice(0, activeDirPath.lastIndexOf('/')) : '.')
+    : null;
 
   return (
     <div className="flex flex-col h-full">
@@ -45,7 +73,7 @@ export default function Library({
 
           <button
             onClick={() => window.location.reload()}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm text-gray-300 hover:text-white bg-dark-700 hover:bg-dark-800 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-gray-400 hover:text-white rounded-md transition-colors"
             title="Reload app"
             aria-label="Reload app"
           >
@@ -58,7 +86,7 @@ export default function Library({
           <button
             onClick={onRescan}
             disabled={isScanning}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm text-gray-300 hover:text-white bg-dark-700 hover:bg-dark-800 rounded-lg transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-gray-400 hover:text-white rounded-md transition-colors disabled:opacity-50"
             title="Rescan library"
             aria-label="Rescan library"
           >
@@ -75,7 +103,7 @@ export default function Library({
 
           <button
             onClick={onOpenDownloader}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm text-black bg-accent hover:bg-accent-hover rounded-lg transition-colors font-medium"
+            className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-accent hover:text-accent-hover rounded-md transition-colors font-medium"
             title="Download music"
             aria-label="Download music"
           >
@@ -86,6 +114,41 @@ export default function Library({
           </button>
         </div>
       </div>
+
+      {(subfolders.length > 0 || canGoUp) && (
+        <div className="flex flex-wrap items-center gap-2 px-6 py-2 border-b border-gray-800 flex-shrink-0">
+          {canGoUp && (
+            <button
+              type="button"
+              onClick={() => onSelectDirPath && onSelectDirPath(parentPath)}
+              className="flex items-center gap-1 px-2 py-1 text-sm text-gray-400 hover:text-white rounded-md transition-colors"
+              title="Up one folder"
+              aria-label="Up one folder"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back
+            </button>
+          )}
+          {subfolders.map((f) => (
+            <button
+              key={f.path}
+              type="button"
+              onClick={() => onSelectDirPath && onSelectDirPath(f.path)}
+              className="flex items-center gap-1.5 px-2 py-1 text-sm text-gray-300 hover:text-white rounded-md transition-colors"
+              title={f.path}
+              aria-label={`Open folder ${f.name}`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+              <span className="truncate max-w-[12rem]">{f.name}</span>
+              <span className="text-xs text-gray-500">{f.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {isScanning ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4">
